@@ -413,7 +413,12 @@ namespace Keys
         WheelUp = 4,
         WheelDown = 5,
         BackButton = 6,
-        ForwardButton = 7
+        ForwardButton = 7,
+        // [WTS PATCH] X11 buttons 6/7 are horizontal scroll (left/right).
+        // Stock JUCE maps them to NoButton, so wheel.deltaX is always 0.
+        WheelLeft = 8,
+        WheelRight = 9
+        // [END WTS PATCH]
     };
 
     static int AltMask = 0;
@@ -3084,15 +3089,18 @@ void XWindowSystem::initialisePointerMap()
     std::fill_n (pointerMap, std::size (pointerMap), Keys::NoButton);
 
     constexpr unsigned char twoButtons[] { Keys::LeftButton, Keys::RightButton };
+    // [WTS PATCH] Indices 5/6 were NoButton — now WheelLeft/WheelRight
+    // so X11 buttons 6/7 (horizontal scroll) reach handleButtonPressEvent.
     constexpr unsigned char moreButtons[] { Keys::LeftButton,
                                             Keys::MiddleButton,
                                             Keys::RightButton,
                                             Keys::WheelUp,
                                             Keys::WheelDown,
-                                            Keys::NoButton,
-                                            Keys::NoButton,
+                                            Keys::WheelLeft,
+                                            Keys::WheelRight,
                                             Keys::BackButton,
                                             Keys::ForwardButton };
+    // [END WTS PATCH]
     static_assert (std::size (moreButtons) >= std::size (decltype (pointerMap){}));
 
     auto* sourceArray = numButtons == 2 ? twoButtons : moreButtons;
@@ -3597,6 +3605,21 @@ void XWindowSystem::handleWheelEvent (LinuxComponentPeer* peer, const XButtonPre
                             getEventTime (buttonPressEvent), wheel);
 }
 
+// [WTS PATCH] Horizontal scroll handler — populates deltaX instead of deltaY.
+void XWindowSystem::handleHorizontalWheelEvent (LinuxComponentPeer* peer, const XButtonPressedEvent& buttonPressEvent, float amount) const
+{
+    MouseWheelDetails wheel;
+    wheel.deltaX = amount;
+    wheel.deltaY = 0.0f;
+    wheel.isReversed = false;
+    wheel.isSmooth = false;
+    wheel.isInertial = false;
+
+    peer->handleMouseWheel (MouseInputSource::InputSourceType::mouse, getLogicalMousePos (buttonPressEvent, peer->getPlatformScaleFactor()),
+                            getEventTime (buttonPressEvent), wheel);
+}
+// [END WTS PATCH]
+
 void XWindowSystem::handleButtonPressEvent (LinuxComponentPeer* peer, const XButtonPressedEvent& buttonPressEvent, int buttonModifierFlag) const
 {
     ModifierKeys::currentModifiers = ModifierKeys::getCurrentModifiers().withFlags (buttonModifierFlag);
@@ -3618,6 +3641,10 @@ void XWindowSystem::handleButtonPressEvent (LinuxComponentPeer* peer, const XBut
         {
             case Keys::WheelUp:         handleWheelEvent (peer, buttonPressEvent,  50.0f / 256.0f); break;
             case Keys::WheelDown:       handleWheelEvent (peer, buttonPressEvent, -50.0f / 256.0f); break;
+            // [WTS PATCH] Route horizontal scroll to deltaX handler
+            case Keys::WheelLeft:       handleHorizontalWheelEvent (peer, buttonPressEvent, -50.0f / 256.0f); break;
+            case Keys::WheelRight:      handleHorizontalWheelEvent (peer, buttonPressEvent,  50.0f / 256.0f); break;
+            // [END WTS PATCH]
             case Keys::LeftButton:      handleButtonPressEvent (peer, buttonPressEvent, ModifierKeys::leftButtonModifier); break;
             case Keys::RightButton:     handleButtonPressEvent (peer, buttonPressEvent, ModifierKeys::rightButtonModifier); break;
             case Keys::MiddleButton:    handleButtonPressEvent (peer, buttonPressEvent, ModifierKeys::middleButtonModifier); break;

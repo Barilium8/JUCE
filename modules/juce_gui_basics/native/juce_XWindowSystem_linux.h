@@ -315,6 +315,7 @@ private:
     void handleKeyPressEvent        (LinuxComponentPeer*, XKeyEvent&) const;
     void handleKeyReleaseEvent      (LinuxComponentPeer*, const XKeyEvent&) const;
     void handleWheelEvent           (LinuxComponentPeer*, const XButtonPressedEvent&, float) const;
+    void handleHorizontalWheelEvent (LinuxComponentPeer*, const XButtonPressedEvent&, float) const;  // [WTS PATCH]
     void handleButtonPressEvent     (LinuxComponentPeer*, const XButtonPressedEvent&, int) const;
     void handleButtonPressEvent     (LinuxComponentPeer*, const XButtonPressedEvent&) const;
     void handleButtonReleaseEvent   (LinuxComponentPeer*, const XButtonReleasedEvent&) const;
