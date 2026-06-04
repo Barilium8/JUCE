@@ -268,7 +268,7 @@ public:
         }
 
         int dir = 0;
-        unsigned int periods = 4;
+        unsigned int periods = 2; // WTS PATCH: was 4. 2 periods halves the ALSA playback ring (~40ms -> ~20ms); WTS DAC supports 2, verified glitch-free under load.
         snd_pcm_uframes_t samplesPerPeriod = (snd_pcm_uframes_t) bufferSize;
 
         if (JUCE_ALSA_FAILED (snd_pcm_hw_params_set_rate_near (handle, hwParams, &sampleRate, nullptr))
