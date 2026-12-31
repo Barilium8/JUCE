@@ -32,6 +32,9 @@
   ==============================================================================
 */
 
+#include <set>
+#include <shared_mutex>
+
 #ifndef DRV_QUERYDEVICEINTERFACE
  #define DRV_RESERVED                  0x0800
  #define DRV_QUERYDEVICEINTERFACE     (DRV_RESERVED + 12)
@@ -2540,6 +2543,40 @@ struct WindowsMidiHelpers
             std::map<ump::EndpointId, std::weak_ptr<Device>> devices;
         };
 
+        // The devices that are currently alive, so that a late winmm callback can't reach a deleted one.
+        // winmm calls back on a different thread for each device, and WaitFreeListeners::call() may
+        // not run concurrently with itself, so it can't be used here. Callbacks share the lock, so
+        // devices don't hold each other up; only opening or closing a device takes it exclusively.
+        template <typename Device>
+        class LiveDevices
+        {
+        public:
+            void add (Device& d)
+            {
+                const std::scoped_lock lock { mutex };
+                devices.insert (&d);
+            }
+
+            void remove (Device& d)
+            {
+                const std::scoped_lock lock { mutex };
+                devices.erase (&d);
+            }
+
+            template <typename Callback>
+            void callIfAlive (Device* d, Callback&& callback)
+            {
+                const std::shared_lock lock { mutex };
+
+                if (devices.find (d) != devices.end())
+                    callback (*d);
+            }
+
+        private:
+            std::shared_mutex mutex;
+            std::set<Device*> devices;
+        };
+
         // A device can only be opened by one client at a time. In order to allow multiple inputs
         // to open the same device in JUCE, we share the device between all inputs that are
         // currently using it.
@@ -2585,7 +2622,7 @@ struct WindowsMidiHelpers
 
             void removeConsumer (ump::Consumer& c)
             {
-                consumers.add (c);
+                consumers.remove (c);
             }
 
             void addDisconnectListener (ump::DisconnectionListener& l)
@@ -2722,11 +2759,8 @@ struct WindowsMidiHelpers
             {
                 auto* collector = reinterpret_cast<InputDevice*> (dwInstance);
 
-                allInputs().call ([&] (auto& l)
+                allInputs().callIfAlive (collector, [&] (auto& l)
                 {
-                    if (collector != &l)
-                        return;
-
                     switch (uMsg)
                     {
                         case MIM_DATA:
@@ -2744,9 +2778,9 @@ struct WindowsMidiHelpers
                 });
             }
 
-            static WaitFreeListeners<InputDevice>& allInputs()
+            static LiveDevices<InputDevice>& allInputs()
             {
-                static WaitFreeListeners<InputDevice> result;
+                static LiveDevices<InputDevice> result;
                 return result;
             }
 
@@ -2929,11 +2963,8 @@ struct WindowsMidiHelpers
             {
                 auto* collector = reinterpret_cast<OutputDevice*> (dwInstance);
 
-                allOutputs().call ([&] (auto& l)
+                allOutputs().callIfAlive (collector, [&] (auto& l)
                 {
-                    if (collector != &l)
-                        return;
-
                     switch (wMsg)
                     {
                         case MOM_CLOSE:
@@ -2943,9 +2974,9 @@ struct WindowsMidiHelpers
                 });
             }
 
-            static WaitFreeListeners<OutputDevice>& allOutputs()
+            static LiveDevices<OutputDevice>& allOutputs()
             {
-                static WaitFreeListeners<OutputDevice> result;
+                static LiveDevices<OutputDevice> result;
                 return result;
             }
 
